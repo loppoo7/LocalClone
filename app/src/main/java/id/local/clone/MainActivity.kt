@@ -121,18 +121,17 @@ class MainActivity : ThemedActivity() {
         else "Buat work profile dulu. Setelah itu pengklon bisa dibuka."
     }
 
+    /** Memasang APK yang dipilih lewat PackageInstaller API di thread terpisah. */
     private fun installFromUri(uri: android.net.Uri) {
-        val intent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            clipData = ClipData.newRawUri("apk", uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        try {
-            startActivity(intent)
-            status.text = "Pemasang dibuka. Konfirmasi di layar."
-        } catch (e: Exception) {
-            status.text = "Gagal membuka pemasang: ${e.message}"
-        }
+        status.text = "Menyiapkan pemasangan..."
+        Thread {
+            val msg = try {
+                ApkInstaller.install(this, uri)
+            } catch (e: Exception) {
+                "Gagal menyiapkan pemasangan: ${e.message}"
+            }
+            runOnUiThread { status.text = msg }
+        }.start()
     }
 
     private fun confirmDestroy() {
