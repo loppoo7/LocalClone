@@ -23,7 +23,7 @@ class MainActivity : ThemedActivity() {
     private lateinit var headerTitle: TextView
     private lateinit var btnProvision: Button
     private lateinit var btnOpenClone: Button
-    private lateinit var btnInstallApk: Button
+    private lateinit var btnImport: Button
     private lateinit var btnDestroy: Button
     private lateinit var status: TextView
 
@@ -36,7 +36,7 @@ class MainActivity : ThemedActivity() {
         headerTitle = findViewById(R.id.headerTitle)
         btnProvision = findViewById(R.id.btnProvision)
         btnOpenClone = findViewById(R.id.btnOpenClone)
-        btnInstallApk = findViewById(R.id.btnInstallApk)
+        btnImport = findViewById(R.id.btnImport)
         btnDestroy = findViewById(R.id.btnDestroy)
         status = findViewById(R.id.status)
 
@@ -51,13 +51,24 @@ class MainActivity : ThemedActivity() {
         btnOpenClone.setOnClickListener {
             startActivity(Intent(this, CloneActivity::class.java))
         }
-        btnInstallApk.setOnClickListener {
-            startActivityForResult(
-                Intent(Intent.ACTION_GET_CONTENT)
-                    .setType("application/vnd.android.package-archive")
-                    .addCategory(Intent.CATEGORY_OPENABLE),
-                REQ_PICK
-            )
+        btnImport.setOnClickListener {
+            val picker = Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("*/*")
+                .putExtra(
+                    Intent.EXTRA_MIME_TYPES,
+                    arrayOf(
+                        "application/vnd.android.package-archive",
+                        "application/zip",
+                        "application/octet-stream"
+                    )
+                )
+            try {
+                startActivityForResult(picker, REQ_PICK)
+            } catch (e: android.content.ActivityNotFoundException) {
+                status.text = "Work profile tidak punya pengelola file untuk memilih file. " +
+                    "Kirim file dari pengelola file profil pribadi lewat Switch to work profile."
+            }
         }
         btnDestroy.setOnClickListener { confirmDestroy() }
         initTheme(findViewById<ImageButton>(R.id.themeToggle))
@@ -84,7 +95,7 @@ class MainActivity : ThemedActivity() {
         header.setBackgroundColor(p.bar)
         headerTitle.setTextColor(p.text)
         status.setTextColor(p.muted)
-        for (b in listOf(btnProvision, btnOpenClone, btnInstallApk)) {
+        for (b in listOf(btnProvision, btnOpenClone, btnImport)) {
             b.background = pill(p.primary)
             b.setTextColor(p.onPrimary)
         }
@@ -103,12 +114,12 @@ class MainActivity : ThemedActivity() {
             ProfileSetup.ensure(this)
             btnProvision.visibility = View.GONE
             btnOpenClone.visibility = View.GONE
-            btnInstallApk.visibility = View.VISIBLE
+            btnImport.visibility = View.VISIBLE
             btnDestroy.visibility = View.VISIBLE
             status.text = "Ini salinan Local Clone di dalam work profile."
             return
         }
-        btnInstallApk.visibility = View.GONE
+        btnImport.visibility = View.GONE
         btnDestroy.visibility = View.GONE
         btnProvision.visibility = View.VISIBLE
         btnOpenClone.visibility = View.VISIBLE
