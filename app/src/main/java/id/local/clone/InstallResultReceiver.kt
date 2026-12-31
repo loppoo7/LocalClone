@@ -11,7 +11,9 @@ class InstallResultReceiver : BroadcastReceiver() {
 
     @Suppress("DEPRECATION")
     override fun onReceive(context: Context, intent: Intent) {
-        when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        val detail = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
+        when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
                 confirm?.let {
@@ -20,8 +22,10 @@ class InstallResultReceiver : BroadcastReceiver() {
                 }
             }
             PackageInstaller.STATUS_SUCCESS -> show(context, "Aplikasi terpasang")
-            else -> show(context, "Gagal memasang (status $status): " +
-                (intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "tidak diketahui"))
+            PackageInstaller.STATUS_FAILURE_BLOCKED -> show(context,
+                "Diblokir kebijakan work profile. Buka Local Clone di work profile, lalu coba lagi. " +
+                "Kalau tetap, pembatasan instalasi dari admin belum bisa dilonggarkan di HP ini. ($detail)")
+            else -> show(context, "Gagal memasang (status $status): ${detail.ifEmpty { "tidak diketahui" }}")
         }
     }
 

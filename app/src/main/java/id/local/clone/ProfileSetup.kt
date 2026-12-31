@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.UserManager
 import android.util.Log
 import android.widget.Toast
 
@@ -19,8 +20,8 @@ object ProfileSetup {
             .isProfileOwnerApp(context.packageName)
 
     /**
-     * Mengaktifkan profil dan mengizinkan APK dikirim dari profil pribadi ke work profile.
-     * Aman dipanggil berulang.
+     * Mengaktifkan profil, mengizinkan APK dikirim dari profil pribadi, dan melonggarkan
+     * pembatasan pemasangan yang membuat muncul "Blocked by IT admin". Aman dipanggil berulang.
      */
     fun ensure(context: Context): String {
         if (!isProfileOwner(context)) return "bukan profile owner"
@@ -36,12 +37,31 @@ object ProfileSetup {
             dpm.clearCrossProfileIntentFilters(admin)
             dpm.addCrossProfileIntentFilter(admin, filter,
                 DevicePolicyManager.FLAG_PARENT_CAN_ACCESS_MANAGED)
-            Log.i(TAG, "Profil aktif dan filter lintas profil terpasang")
-            "aktif"
+            val restrictions = relaxInstallRestrictions(context, dpm, admin)
+            Log.i(TAG, "Profil aktif. $restrictions")
+            "aktif. $restrictions"
         } catch (e: SecurityException) {
             Log.e(TAG, "Gagal: ${e.message}", e)
             "gagal: ${e.message}"
         }
+    }
+
+    /** Mencoba mematikan pembatasan instalasi milik profil. Mengembalikan ringkasan untuk log. */
+    private fun relaxInstallRestrictions(context: Context, dpm: DevicePolicyManager, admin: ComponentName): String {
+        val um = context.getSystemService(UserManager::class.java)
+        val active = um.userRestrictions.filter { it.contains("INSTALL") }
+        val cleared = mutableListOf<String>()
+        val failed = mutableListOf<String>()
+        for (key in listOf(UserManager.DISALLOW_INSTALL_APPS, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)) {
+            try {
+                dpm.setUserRestriction(admin, key, false)
+                cleared.add(key)
+            } catch (e: SecurityException) {
+                failed.add(key)
+            }
+        }
+        return "Pembatasan aktif: ${if (active.isEmpty()) "tidak ada" else active.joinToString()}. " +
+            "Dilonggarkan: ${cleared.joinToString()}. Gagal: ${failed.joinToString()}."
     }
 
     /** Dipanggil dari receiver atau activity provisioning, dengan pesan singkat. */

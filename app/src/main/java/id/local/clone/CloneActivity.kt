@@ -13,6 +13,8 @@ import android.os.UserHandle
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.ProgressBar
+import android.view.View
 import android.widget.TextView
 import androidx.core.content.FileProvider
 
@@ -23,6 +25,7 @@ class CloneActivity : ThemedActivity() {
     private lateinit var headerTitle: TextView
     private lateinit var btnBack: ImageButton
     private lateinit var status: TextView
+    private lateinit var progress: ProgressBar
     private lateinit var list: ListView
     private lateinit var adapter: AppAdapter
 
@@ -39,6 +42,7 @@ class CloneActivity : ThemedActivity() {
         headerTitle = findViewById(R.id.headerTitle)
         btnBack = findViewById(R.id.btnBack)
         status = findViewById(R.id.status)
+        progress = findViewById(R.id.progress)
         list = findViewById(R.id.appList)
 
         adapter = AppAdapter(this, pm)
@@ -67,6 +71,12 @@ class CloneActivity : ThemedActivity() {
         list.setBackgroundColor(p.bg)
         adapter.setColors(p)
         list.invalidateViews()
+    }
+
+    private fun busy(on: Boolean, text: String) {
+        progress.visibility = if (on) View.VISIBLE else View.GONE
+        list.isEnabled = !on
+        status.text = text
     }
 
     private fun loadApps() {
@@ -101,7 +111,7 @@ class CloneActivity : ThemedActivity() {
 
     /** Android 11 ke atas: klon otomatis lewat CrossProfileApps. */
     private fun cloneApp(info: ApplicationInfo, target: UserHandle) {
-        status.text = "Menyalin APK..."
+        busy(true, "Menyalin APK...")
         Thread {
             val result = try {
                 val apk = ClonerUtil.copyBaseApk(this, info)
@@ -111,7 +121,7 @@ class CloneActivity : ThemedActivity() {
             } catch (e: Exception) {
                 "Gagal: ${e.message}"
             }
-            runOnUiThread { status.text = result }
+            runOnUiThread { busy(false, result) }
         }.start()
     }
 
@@ -120,7 +130,7 @@ class CloneActivity : ThemedActivity() {
      * tombol "Switch to work profile", sehingga file bisa dikirim ke work profile.
      */
     private fun sendToWork(info: ApplicationInfo) {
-        status.text = "Menyiapkan APK..."
+        busy(true, "Menyiapkan APK...")
         Thread {
             val error = try {
                 val apk = ClonerUtil.copyBaseApk(this, info)
@@ -134,16 +144,16 @@ class CloneActivity : ThemedActivity() {
                 runOnUiThread {
                     try {
                         startActivity(Intent.createChooser(share, "Kirim APK"))
-                        status.text = "Pilih \"Switch to work profile\", lalu pilih aplikasi di work profile yang bisa membuka APK."
+                        busy(false, "Pilih \"Switch to work profile\", lalu pilih Local Clone di work profile.")
                     } catch (e: Exception) {
-                        status.text = "Gagal membuka share sheet: ${e.message}"
+                        busy(false, "Gagal membuka share sheet: ${e.message}")
                     }
                 }
                 null
             } catch (e: Exception) {
                 "Gagal menyiapkan APK: ${e.message}"
             }
-            if (error != null) runOnUiThread { status.text = error }
+            if (error != null) runOnUiThread { busy(false, error) }
         }.start()
     }
 
@@ -175,7 +185,7 @@ class CloneActivity : ThemedActivity() {
     }
 
     private fun exportApk(info: ApplicationInfo) {
-        status.text = "Menyalin APK..."
+        busy(true, "Menyalin APK...")
         val label = pm.getApplicationLabel(info).toString()
         Thread {
             val result = try {
@@ -185,7 +195,7 @@ class CloneActivity : ThemedActivity() {
             } catch (e: Exception) {
                 "Gagal menyalin: ${e.message}"
             }
-            runOnUiThread { status.text = result }
+            runOnUiThread { busy(false, result) }
         }.start()
     }
 

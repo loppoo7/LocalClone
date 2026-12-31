@@ -14,6 +14,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 
 class MainActivity : ThemedActivity() {
@@ -26,6 +27,7 @@ class MainActivity : ThemedActivity() {
     private lateinit var btnImport: Button
     private lateinit var btnDestroy: Button
     private lateinit var status: TextView
+    private lateinit var progress: ProgressBar
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,6 +41,7 @@ class MainActivity : ThemedActivity() {
         btnImport = findViewById(R.id.btnImport)
         btnDestroy = findViewById(R.id.btnDestroy)
         status = findViewById(R.id.status)
+        progress = findViewById(R.id.progress)
 
         btnProvision.setOnClickListener {
             val work = WorkProfile.findWorkProfile(this)
@@ -132,17 +135,25 @@ class MainActivity : ThemedActivity() {
         else "Buat work profile dulu. Setelah itu pengklon bisa dibuka."
     }
 
-    /** Memasang APK yang dipilih lewat PackageInstaller API di thread terpisah. */
+    /** Memasang APK/XAPK/APKS di thread terpisah dengan indikator proses. */
     private fun installFromUri(uri: android.net.Uri) {
-        status.text = "Menyiapkan pemasangan..."
+        busy(true, "Memproses file...")
         Thread {
             val msg = try {
                 ApkInstaller.install(this, uri)
+            } catch (e: SecurityException) {
+                "Izin membaca file ditolak sistem: ${e.message}"
             } catch (e: Exception) {
                 "Gagal menyiapkan pemasangan: ${e.message}"
             }
-            runOnUiThread { status.text = msg }
+            runOnUiThread { busy(false, msg) }
         }.start()
+    }
+
+    private fun busy(on: Boolean, text: String) {
+        progress.visibility = if (on) View.VISIBLE else View.GONE
+        btnImport.isEnabled = !on
+        status.text = text
     }
 
     private fun confirmDestroy() {
