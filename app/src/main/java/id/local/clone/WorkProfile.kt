@@ -28,12 +28,11 @@ object WorkProfile {
     /** Intent provisioning resmi Android. Pengguna mengonfirmasi di layar sistem, tanpa adb. */
     fun provisionIntent(context: Context): Intent =
         Intent(DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE).apply {
-            // Ketiga extra ini wajib menurut dokumentasi ACTION_PROVISION_MANAGED_PROFILE.
+            // Extra wajib menurut dokumentasi ACTION_PROVISION_MANAGED_PROFILE. Nama profil diatur di AdminReceiver.
             putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN,
                 ComponentName(context, AdminReceiver::class.java))
             putExtra(DevicePolicyManager.EXTRA_PROVISIONING_DEVICE_ADMIN_PACKAGE_NAME,
                 context.packageName)
-            putExtra(DevicePolicyManager.EXTRA_PROVISIONING_DEFAULT_MANAGED_PROFILE_NAME, "Work")
         }
 
     /** Klon lintas profil hanya didukung di Android 11 ke atas (CrossProfileApps). */
