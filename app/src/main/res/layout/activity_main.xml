@@ -28,7 +28,7 @@
             android:id="@+id/themeToggle"
             android:layout_width="46dp"
             android:layout_height="46dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="Ganti tema"
             android:padding="11dp"
             android:scaleType="fitCenter" />
