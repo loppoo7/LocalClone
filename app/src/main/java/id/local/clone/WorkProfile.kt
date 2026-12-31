@@ -8,15 +8,17 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.CrossProfileApps
 import android.net.Uri
+import android.os.Build
 import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
+import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
 import java.io.File
 
 object WorkProfile {
 
-    /** Work profile ada jika ada profil selain profil pemilik. */
+    /** Work profile ada jika ada profil selain profil pemilik. Berjalan dari Android 5 ke atas. */
     fun findWorkProfile(context: Context): UserHandle? {
         val um = context.getSystemService(Context.USER_SERVICE) as UserManager
         val me = Process.myUserHandle()
@@ -32,8 +34,17 @@ object WorkProfile {
             )
         }
 
-    /** Mengirim APK ke work profile lewat CrossProfileApps, lalu membuka pemasang di profil itu. */
+    /** Klon lintas profil hanya didukung di Android 11 ke atas (CrossProfileApps). */
+    fun isCloneSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+
+    /** Mengirim APK ke work profile. Mengembalikan false jika tidak didukung atau akses belum aktif. */
     fun installInto(activity: Activity, apk: File, target: UserHandle): Boolean {
+        if (!isCloneSupported()) return false
+        return installIntoR(activity, apk, target)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun installIntoR(activity: Activity, apk: File, target: UserHandle): Boolean {
         val cpa = activity.getSystemService(CrossProfileApps::class.java) ?: return false
         if (!cpa.canInteractAcrossProfiles()) return false
 
@@ -42,7 +53,6 @@ object WorkProfile {
         )
         val intent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
-            // ClipData membuat pemberian izin baca URI ke profil lain andal.
             clipData = ClipData.newRawUri("apk", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)

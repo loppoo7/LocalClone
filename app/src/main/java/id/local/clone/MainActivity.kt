@@ -1,5 +1,6 @@
 package id.local.clone
 
+import android.app.Activity
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -7,7 +8,6 @@ import android.widget.Button
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.activity.result.contract.ActivityResultContracts
 
 class MainActivity : ThemedActivity() {
 
@@ -17,9 +17,6 @@ class MainActivity : ThemedActivity() {
     private lateinit var btnProvision: Button
     private lateinit var btnOpenClone: Button
     private lateinit var status: TextView
-
-    private val provisionLauncher =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { refresh() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,7 +30,7 @@ class MainActivity : ThemedActivity() {
         status = findViewById(R.id.status)
 
         btnProvision.setOnClickListener {
-            provisionLauncher.launch(WorkProfile.provisionIntent(this))
+            startActivityForResult(WorkProfile.provisionIntent(this), REQ_PROVISION)
         }
         btnOpenClone.setOnClickListener {
             startActivity(Intent(this, CloneActivity::class.java))
@@ -44,6 +41,11 @@ class MainActivity : ThemedActivity() {
     override fun onResume() {
         super.onResume()
         refresh()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_PROVISION) refresh()
     }
 
     override fun renderPalette(p: Palette) {
@@ -73,5 +75,9 @@ class MainActivity : ThemedActivity() {
             "Work profile siap. Buka pengklon untuk memilih aplikasi."
         else
             "Buat work profile dulu. Setelah itu pengklon bisa dibuka."
+    }
+
+    companion object {
+        private const val REQ_PROVISION = 1
     }
 }

@@ -1,16 +1,16 @@
 package id.local.clone
 
 import android.animation.ValueAnimator
+import android.app.Activity
 import android.content.res.ColorStateList
+import android.os.Bundle
 import android.widget.ImageButton
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.widget.ImageViewCompat
 
 /**
  * Dasar semua layar: mengatur palet tema, animasi perpindahan warna,
  * dan animasi ikon saat tombol bulan/matahari ditekan.
  */
-abstract class ThemedActivity : AppCompatActivity() {
+abstract class ThemedActivity : Activity() {
 
     protected lateinit var toggle: ImageButton
     protected var shown: Palette = Palette.LIGHT
@@ -30,7 +30,7 @@ abstract class ThemedActivity : AppCompatActivity() {
 
     protected fun applyPalette(p: Palette) {
         renderPalette(p)
-        ImageViewCompat.setImageTintList(toggle, ColorStateList.valueOf(p.text))
+        toggle.imageTintList = ColorStateList.valueOf(p.text)
     }
 
     protected fun dp(v: Float): Float = v * resources.displayMetrics.density
@@ -41,7 +41,7 @@ abstract class ThemedActivity : AppCompatActivity() {
         val from = shown
         val to = if (toDark) Palette.DARK else Palette.LIGHT
 
-        // Cegah tombol ditekan lagi sebelum animasi selesai, supaya ikon tidak tidak sinkron.
+        // Tombol dinonaktifkan sampai animasi selesai agar ikon tidak tidak sinkron.
         toggle.isEnabled = false
         anim?.cancel()
         anim = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -53,5 +53,10 @@ abstract class ThemedActivity : AppCompatActivity() {
             start()
         }
         ThemeHelper.animateIcon(toggle, showSun = toDark) { toggle.isEnabled = true }
+    }
+
+    override fun onDestroy() {
+        anim?.cancel()
+        super.onDestroy()
     }
 }
