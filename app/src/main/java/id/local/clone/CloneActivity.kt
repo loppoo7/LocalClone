@@ -1,16 +1,20 @@
 package id.local.clone
 
 import android.app.AlertDialog
+import android.Manifest
+import android.content.ClipData
+import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.os.Build
 import android.os.Bundle
 import android.os.UserHandle
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
-import android.content.res.ColorStateList
-import android.content.pm.PackageManager
-import android.os.Build
+import androidx.core.content.FileProvider
 
 class CloneActivity : ThemedActivity() {
 
@@ -24,6 +28,7 @@ class CloneActivity : ThemedActivity() {
 
     private val pm by lazy { packageManager }
     private var apps: List<ApplicationInfo> = emptyList()
+    private var pendingExport: ApplicationInfo? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,7 +52,6 @@ class CloneActivity : ThemedActivity() {
     override fun onResume() {
         super.onResume()
         if (WorkProfile.findWorkProfile(this) == null) {
-            // Pengklon hanya bisa dipakai setelah work profile ada.
             finish()
             return
         }
@@ -65,7 +69,6 @@ class CloneActivity : ThemedActivity() {
         list.invalidateViews()
     }
 
-    /** Hanya aplikasi pengguna yang sudah terpasang di HP ini. */
     private fun loadApps() {
         apps = pm.getInstalledApplications(0)
             .filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 }
@@ -77,8 +80,8 @@ class CloneActivity : ThemedActivity() {
 
     private fun confirmClone(info: ApplicationInfo) {
         val label = pm.getApplicationLabel(info)
+        val target = WorkProfile.findWorkProfile(this) ?: return
         if (WorkProfile.isCloneSupported()) {
-            val target = WorkProfile.findWorkProfile(this) ?: return
             AlertDialog.Builder(this)
                 .setTitle("Klon ke work profile?")
                 .setMessage("$label akan disalin dari APK di HP ini lalu pemasangnya dibuka di work profile.")
@@ -87,26 +90,72 @@ class CloneActivity : ThemedActivity() {
                 .show()
         } else {
             AlertDialog.Builder(this)
-                .setTitle("Salin APK ke Download?")
-                .setMessage("$label akan disalin ke Download/LocalClone. Pasang dari pengelola file di work profile.")
-                .setPositiveButton("Salin") { _, _ -> exportWithPermission(info) }
+                .setTitle("$label")
+                .setMessage("Android 10 ke bawah: kirim APK ke work profile, atau salin ke folder Download.")
+                .setPositiveButton("Kirim ke work") { _, _ -> sendToWork(info) }
+                .setNeutralButton("Salin ke Download") { _, _ -> exportWithPermission(info) }
                 .setNegativeButton("Batal", null)
                 .show()
         }
     }
 
-    /** Android 9 dan 10 perlu izin penyimpanan sebelum menyalin ke Download. */
-    private var pendingExport: ApplicationInfo? = null
+    /** Android 11 ke atas: klon otomatis lewat CrossProfileApps. */
+    private fun cloneApp(info: ApplicationInfo, target: UserHandle) {
+        status.text = "Menyalin APK..."
+        Thread {
+            val result = try {
+                val apk = ClonerUtil.copyBaseApk(this, info)
+                val ok = WorkProfile.installInto(this, apk, target)
+                if (ok) "Pemasang dibuka di work profile. Konfirmasi di sana."
+                else "Akses lintas profil belum aktif. Coba lagi nanti."
+            } catch (e: Exception) {
+                "Gagal: ${e.message}"
+            }
+            runOnUiThread { status.text = result }
+        }.start()
+    }
+
+    /**
+     * Android 9 dan 10: kirim APK lewat share sheet (ACTION_SEND). Share sheet menampilkan
+     * tombol "Switch to work profile", sehingga file bisa dikirim ke work profile.
+     */
+    private fun sendToWork(info: ApplicationInfo) {
+        status.text = "Menyiapkan APK..."
+        Thread {
+            val error = try {
+                val apk = ClonerUtil.copyBaseApk(this, info)
+                val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apk)
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/vnd.android.package-archive"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    clipData = ClipData.newRawUri("apk", uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                runOnUiThread {
+                    try {
+                        startActivity(Intent.createChooser(share, "Kirim APK"))
+                        status.text = "Pilih \"Switch to work profile\", lalu pilih aplikasi di work profile yang bisa membuka APK."
+                    } catch (e: Exception) {
+                        status.text = "Gagal membuka share sheet: ${e.message}"
+                    }
+                }
+                null
+            } catch (e: Exception) {
+                "Gagal menyiapkan APK: ${e.message}"
+            }
+            if (error != null) runOnUiThread { status.text = error }
+        }.start()
+    }
 
     private fun exportWithPermission(info: ApplicationInfo) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ||
-            checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
             PackageManager.PERMISSION_GRANTED
         ) {
             exportApk(info)
         } else {
             pendingExport = info
-            requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE), REQ_STORAGE)
+            requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), REQ_STORAGE)
         }
     }
 
@@ -131,7 +180,8 @@ class CloneActivity : ThemedActivity() {
         Thread {
             val result = try {
                 val path = ClonerUtil.exportToDownloads(this, info, label)
-                "APK disalin ke $path. Buka pengelola file di work profile lalu pasang dari sana."
+                "APK disalin ke $path. Catatan: folder ini ada di profil pribadi, " +
+                    "jadi tidak terlihat dari pengelola file work profile. Pakai \"Kirim ke work\"."
             } catch (e: Exception) {
                 "Gagal menyalin: ${e.message}"
             }
@@ -141,25 +191,5 @@ class CloneActivity : ThemedActivity() {
 
     companion object {
         private const val REQ_STORAGE = 2
-    }
-
-    /** Penyalinan APK dijalankan di thread terpisah agar tidak membuat aplikasi macet. */
-    private fun cloneApp(info: ApplicationInfo, target: UserHandle) {
-        status.text = "Menyalin APK..."
-        Thread {
-            val result = try {
-                if (!WorkProfile.isCloneSupported()) {
-                    "Klon ke work profile butuh Android 11 atau lebih baru. Work profile tetap bisa dibuat di Android 9."
-                } else {
-                    val apk = ClonerUtil.copyBaseApk(this, info)
-                    val ok = WorkProfile.installInto(this, apk, target)
-                    if (ok) "Pemasang dibuka di work profile. Konfirmasi di sana."
-                    else "Akses lintas profil belum aktif. Coba lagi nanti."
-                }
-            } catch (e: Exception) {
-                "Gagal: ${e.message}"
-            }
-            runOnUiThread { status.text = result }
-        }.start()
     }
 }
