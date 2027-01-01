@@ -160,13 +160,25 @@ class MainActivity : ThemedActivity() {
         AlertDialog.Builder(this)
             .setTitle("Hapus work profile?")
             .setMessage("Semua aplikasi dan data di work profile ini akan dihapus permanen, termasuk salinan Local Clone ini.")
-            .setPositiveButton("Hapus") { _, _ ->
-                val dpm = getSystemService(DevicePolicyManager::class.java)
-                // Dipanggil oleh profile owner: menghapus work profile ini.
-                dpm.wipeData(0)
-            }
+            .setPositiveButton("Hapus") { _, _ -> destroyWorkProfile() }
             .setNegativeButton("Batal", null)
             .show()
+    }
+
+    /**
+     * wipeData menghapus profil tempat aplikasi ini berjalan, jadi proses akan dimatikan sistem.
+     * Tombol dikunci dan pesan ditampilkan dulu agar tidak terlihat seperti crash.
+     */
+    private fun destroyWorkProfile() {
+        busy(true, "Menghapus work profile...")
+        btnDestroy.isEnabled = false
+        try {
+            val dpm = getSystemService(DevicePolicyManager::class.java)
+            dpm.wipeData(0)
+        } catch (e: Exception) {
+            btnDestroy.isEnabled = true
+            busy(false, "Gagal menghapus work profile: ${e.message}")
+        }
     }
 
     /** Keadaan work profile dilihat dari profil pribadi. */
