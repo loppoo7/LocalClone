@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
+import java.io.File
 
 /**
  * Layanan VPN yang hanya menangkap lalu lintas work profile (karena dijalankan dari salinan
@@ -30,9 +31,8 @@ class TunnelVpnService : VpnService() {
             return
         }
         val cfg = TunnelConfig.load(this)
-        val error = TunnelConfig.validate(cfg)
-        if (error != null) {
-            setState(error)
+        TunnelConfig.validate(cfg)?.let {
+            setState(it)
             stopSelf()
             return
         }
@@ -58,13 +58,21 @@ class TunnelVpnService : VpnService() {
             stopSelf()
             return
         }
-        pfd = fd
-        val yaml = TunnelConfig.yaml(cfg)
-        setState("Terhubung ke ${cfg.host}:${cfg.port}")
-        Thread {
-            val code = TunnelNative.start(yaml, fd.fd)
-            setState(if (code == 0) "Terputus" else "Gagal (kode $code)")
-        }.start()
+
+        // Konfigurasi ditulis ke file, karena mesin native membacanya dari path.
+        val configFile = File(filesDir, "hev-socks5-tunnel.yml")
+        configFile.writeText(TunnelConfig.yaml(cfg))
+
+        // Mulai terowongan. Kepemilikan fd dipindahkan ke mesin native, jadi tidak ditutup di sini.
+        val nativeFd = fd.detachFd()
+        val ok = TunnelNative.start(configFile.absolutePath, nativeFd)
+        if (ok) {
+            pfd = null
+            setState("Terhubung ke ${cfg.host}:${cfg.port}")
+        } else {
+            setState("Gagal memulai mesin terowongan.")
+            stopSelf()
+        }
     }
 
     private fun stopTunnel() {

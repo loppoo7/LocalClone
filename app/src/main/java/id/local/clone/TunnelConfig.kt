@@ -58,6 +58,8 @@ object TunnelConfig {
         if (c.host.isBlank()) return "Isi host server SOCKS5."
         if (c.port !in 1..65535) return "Port harus 1-65535."
         if (c.dnsIndex == 3 && c.customDns.isBlank()) return "Isi alamat DNS custom."
+        if (c.user.isNotBlank() && c.pass.isBlank()) return "Username dan password harus diisi keduanya."
+        if (c.user.isBlank() && c.pass.isNotBlank()) return "Username dan password harus diisi keduanya."
         return null
     }
 
@@ -72,8 +74,9 @@ object TunnelConfig {
         sb.append("  port: ${c.port}\n")
         sb.append("  udp: 'udp'\n")
         if (c.user.isNotBlank()) {
-            sb.append("  username: '${c.user}'\n")
-            sb.append("  password: '${c.pass}'\n")
+            // hev mewajibkan username dan password keduanya jika salah satunya diisi.
+            sb.append("  username: '${c.user.replace("'", "''")}'\n")
+            sb.append("  password: '${c.pass.replace("'", "''")}'\n")
         }
         return sb.toString()
     }

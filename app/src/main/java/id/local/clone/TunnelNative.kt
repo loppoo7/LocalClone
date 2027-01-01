@@ -1,21 +1,25 @@
 package id.local.clone
 
+import hev.htproxy.TProxyService
+
 /**
- * Jembatan ke mesin terowongan native (libtunnel.so, dari tunnel_jni.c).
- * Jika library belum ada, available = false dan VPN tidak akan dinyalakan.
+ * Pembungkus tipis di atas TProxyService (bawaan hev-socks5-tunnel).
+ * available = false jika libhev-socks5-tunnel.so tidak ikut terkompilasi.
  */
 object TunnelNative {
 
     val available: Boolean = try {
-        System.loadLibrary("localclone_tunnel")
+        System.loadLibrary("hev-socks5-tunnel")
         true
     } catch (e: UnsatisfiedLinkError) {
         false
     }
 
-    /** Memblokir sampai terowongan berhenti. Jalankan di thread terpisah. Mengembalikan kode hasil. */
-    external fun start(config: String, fd: Int): Int
+    /** Memulai terowongan di thread native. Mengembalikan true jika berhasil dimulai. */
+    fun start(configPath: String, fd: Int): Boolean = TProxyService.TProxyStartService(configPath, fd)
 
-    /** Menghentikan terowongan yang sedang berjalan. */
-    external fun stop()
+    /** Menghentikan terowongan dan menunggu thread-nya selesai. */
+    fun stop(): Boolean = TProxyService.TProxyStopService()
+
+    fun isRunning(): Boolean = available && TProxyService.TProxyIsRunning()
 }
