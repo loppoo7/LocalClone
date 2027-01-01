@@ -8,7 +8,10 @@ import android.content.pm.LauncherApps
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.net.VpnService
+import android.content.ComponentName
 import android.os.Bundle
+import android.os.Process
+import android.widget.Toast
 import android.os.UserHandle
 import android.os.UserManager
 import android.view.View
@@ -43,6 +46,7 @@ class MainActivity : ThemedActivity() {
     private lateinit var etCustomDns: EditText
     private lateinit var btnVpn: Button
     private lateinit var btnImportProxy: Button
+    private lateinit var btnUdp: Button
     private lateinit var btnPickProxy: Button
     private lateinit var proxyStatus: TextView
 
@@ -75,6 +79,12 @@ class MainActivity : ThemedActivity() {
         etCustomDns = findViewById(R.id.etCustomDns)
         btnVpn = findViewById(R.id.btnVpn)
         btnImportProxy = findViewById(R.id.btnImportProxy)
+        btnUdp = findViewById(R.id.btnUdp)
+        btnUdp.text = udpLabel()
+        btnUdp.setOnClickListener {
+            TunnelConfig.setUdpEnabled(this, !TunnelConfig.udpEnabled(this))
+            btnUdp.text = udpLabel()
+        }
         btnPickProxy = findViewById(R.id.btnPickProxy)
         proxyStatus = findViewById(R.id.proxyStatus)
 
@@ -184,7 +194,7 @@ class MainActivity : ThemedActivity() {
         headerTitle.setTextColor(p.text)
         status.setTextColor(p.muted)
         proxyStatus.setTextColor(p.muted)
-        for (b in listOf(btnProvision, btnOpenClone, btnImport, btnDns, btnVpn, btnImportProxy, btnPickProxy)) {
+        for (b in listOf(btnProvision, btnOpenClone, btnImport, btnDns, btnVpn, btnImportProxy, btnPickProxy, btnUdp)) {
             b.background = pill(p.primary)
             b.setTextColor(p.onPrimary)
         }
@@ -253,6 +263,8 @@ class MainActivity : ThemedActivity() {
         }
     }
 
+    private fun udpLabel(): String = "UDP: " + if (TunnelConfig.udpEnabled(this)) "aktif" else "nonaktif"
+
     private fun dnsLabel(): String = "DNS: " + TunnelConfig.DNS_OPTIONS[dnsIndex]
 
     /** Menyimpan isi form, memeriksa izin VPN, lalu menyalakan layanan. */
@@ -305,7 +317,7 @@ class MainActivity : ThemedActivity() {
             btnImport.visibility = View.VISIBLE
             btnDestroy.visibility = View.VISIBLE
             bottomBar.visibility = View.VISIBLE
-            status.text = "Ini salinan Local Clone di dalam work profile."
+            status.text = ApkInstaller.lastResult.ifEmpty { "Ini salinan Local Clone di dalam work profile." }
             showPage(proxy = onProxyPage)
             return
         }
@@ -363,12 +375,24 @@ class MainActivity : ThemedActivity() {
     private fun destroyWorkProfile() {
         busy(true, "Menghapus work profile...")
         btnDestroy.isEnabled = false
-        try {
-            getSystemService(DevicePolicyManager::class.java).wipeData(0)
+        val dpm = getSystemService(DevicePolicyManager::class.java)
+        val admin = ComponentName(this, AdminReceiver::class.java)
+        val removed = try {
+            // Profile owner menghapus profilnya sendiri. Ini jalur yang dirancang untuk work profile.
+            dpm.removeUser(admin, Process.myUserHandle())
         } catch (e: Exception) {
-            btnDestroy.isEnabled = true
-            busy(false, "Gagal menghapus work profile: ${e.message}")
+            false
         }
+        if (!removed) {
+            val owner = dpm.isProfileOwnerApp(packageName)
+            val active = dpm.isAdminActive(admin)
+            btnDestroy.isEnabled = true
+            busy(false,
+                "Aplikasi ini tidak bisa menghapus work profile sendiri (profile owner: $owner, admin aktif: $active). " +
+                "Hapus lewat Pengaturan > Pengguna & akun > Work profile > Hapus.")
+            return
+        }
+        Toast.makeText(this, "Work profile dihapus.", Toast.LENGTH_SHORT).show()
     }
 
     private fun diagnose(work: UserHandle): String {

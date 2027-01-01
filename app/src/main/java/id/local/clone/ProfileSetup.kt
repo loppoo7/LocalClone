@@ -30,6 +30,15 @@ object ProfileSetup {
         return try {
             dpm.setProfileName(admin, "Work")
             dpm.setProfileEnabled(admin)
+            // Verifikasi APK (Play Protect) butuh layanan Google di dalam profil. Tanpa ini,
+            // pemasangan gagal dengan "verification failed". Hanya berefek jika paketnya ada di sistem.
+            for (pkg in listOf("com.google.android.gms", "com.android.vending")) {
+                try {
+                    dpm.enableSystemApp(admin, pkg)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Tidak bisa mengaktifkan $pkg: ${e.message}")
+                }
+            }
             val filter = IntentFilter(Intent.ACTION_VIEW).apply {
                 addCategory(Intent.CATEGORY_DEFAULT)
                 addDataType(MIME_APK)

@@ -21,15 +21,15 @@ class InstallResultReceiver : BroadcastReceiver() {
                     context.startActivity(it)
                 }
             }
-            PackageInstaller.STATUS_SUCCESS -> show(context, "Aplikasi terpasang")
-            PackageInstaller.STATUS_FAILURE_BLOCKED -> show(context,
-                "Diblokir kebijakan work profile. Buka Local Clone di work profile, lalu coba lagi. " +
-                "Kalau tetap, pembatasan instalasi dari admin belum bisa dilonggarkan di HP ini. ($detail)")
-            else -> show(context, "Gagal memasang (status $status): ${detail.ifEmpty { "tidak diketahui" }}")
+            PackageInstaller.STATUS_SUCCESS -> report(context, "Berhasil terpasang.")
+            PackageInstaller.STATUS_FAILURE_BLOCKED -> report(context,
+                "Diblokir kebijakan work profile. $detail")
+            else -> report(context, "Gagal memasang (status $status): ${detail.ifEmpty { "tidak ada rincian dari sistem" }}")
         }
     }
 
-    private fun show(context: Context, text: String) {
+    private fun report(context: Context, text: String) {
+        ApkInstaller.lastResult = text
         Toast.makeText(context.applicationContext, text, Toast.LENGTH_LONG).show()
     }
 }

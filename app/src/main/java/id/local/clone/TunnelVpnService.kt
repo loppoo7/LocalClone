@@ -3,6 +3,8 @@ package id.local.clone
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.VpnService
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import java.io.File
 
@@ -13,6 +15,20 @@ import java.io.File
 class TunnelVpnService : VpnService() {
 
     private var pfd: ParcelFileDescriptor? = null
+    private val handler = Handler(Looper.getMainLooper())
+
+    /** Memeriksa apakah mesin native masih berjalan. Jika berhenti, status diperbarui. */
+    private val watchdog = object : Runnable {
+        override fun run() {
+            if (state.startsWith("Terhubung") && !TunnelNative.isRunning()) {
+                setState("Terputus: mesin berhenti. Tekan Hubungkan lagi.")
+                pfd = null
+                stopSelf()
+                return
+            }
+            if (state.startsWith("Terhubung")) handler.postDelayed(this, 3000)
+        }
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -39,7 +55,7 @@ class TunnelVpnService : VpnService() {
 
         val builder = Builder()
             .setSession("Local Clone")
-            .setMtu(8500)
+            .setMtu(TunnelConfig.MTU)
             .addAddress("198.18.0.1", 32)
             .addRoute("0.0.0.0", 0)
             .addDnsServer(TunnelConfig.dnsAddress(cfg))
@@ -61,7 +77,7 @@ class TunnelVpnService : VpnService() {
 
         // Konfigurasi ditulis ke file, karena mesin native membacanya dari path.
         val configFile = File(filesDir, "hev-socks5-tunnel.yml")
-        configFile.writeText(TunnelConfig.yaml(cfg))
+        configFile.writeText(TunnelConfig.yaml(cfg, TunnelConfig.udpEnabled(this)))
 
         // Mulai terowongan. Kepemilikan fd dipindahkan ke mesin native, jadi tidak ditutup di sini.
         val nativeFd = fd.detachFd()
@@ -69,6 +85,7 @@ class TunnelVpnService : VpnService() {
         if (ok) {
             pfd = null
             setState("Terhubung ke ${cfg.host}:${cfg.port}")
+            handler.postDelayed(watchdog, 3000)
         } else {
             setState("Gagal memulai mesin terowongan.")
             stopSelf()
@@ -76,6 +93,7 @@ class TunnelVpnService : VpnService() {
     }
 
     private fun stopTunnel() {
+        handler.removeCallbacks(watchdog)
         if (TunnelNative.available) TunnelNative.stop()
         pfd?.close()
         pfd = null

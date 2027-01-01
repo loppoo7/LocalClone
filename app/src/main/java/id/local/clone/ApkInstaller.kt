@@ -25,6 +25,10 @@ import java.util.zip.ZipInputStream
 object ApkInstaller {
 
     const val ACTION_RESULT = "id.local.clone.INSTALL_RESULT"
+
+    /** Hasil pemasangan terakhir, ditampilkan di layar utama setelah sistem selesai memproses. */
+    @Volatile
+    var lastResult: String = ""
     private const val BUFFER = 1 shl 20 // 1 MB
 
     private data class Written(val count: Int, val obbSkipped: Boolean)
@@ -84,7 +88,7 @@ object ApkInstaller {
                 session.commit(pi.intentSender)
 
                 val obb = if (written.obbSkipped) " OBB dilewati, perlu dipindah manual." else ""
-                return "${written.count} APK dikirim ke sistem. Menunggu konfirmasi.$obb"
+                return "${written.count} APK dikirim ke sistem. Hasil akan muncul di sini.$obb"
             }
         } catch (e: Exception) {
             installer.abandonSession(sessionId)

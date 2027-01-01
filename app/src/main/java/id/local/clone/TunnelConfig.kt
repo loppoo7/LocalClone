@@ -63,16 +63,26 @@ object TunnelConfig {
         return null
     }
 
+    /** MTU 1500 agar paket tidak terlalu besar untuk jalur ke server (MTU 8500 membuat koneksi macet). */
+    const val MTU = 1500
+
+    fun udpEnabled(ctx: Context): Boolean =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("udp", true)
+
+    fun setUdpEnabled(ctx: Context, on: Boolean) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("udp", on).apply()
+    }
+
     /** Konfigurasi untuk mesin terowongan (format YAML). */
-    fun yaml(c: Config): String {
+    fun yaml(c: Config, udp: Boolean): String {
         val sb = StringBuilder()
         sb.append("tunnel:\n")
-        sb.append("  mtu: 8500\n")
+        sb.append("  mtu: $MTU\n")
         sb.append("  ipv4: 198.18.0.1\n")
         sb.append("socks5:\n")
         sb.append("  address: ${c.host}\n")
         sb.append("  port: ${c.port}\n")
-        sb.append("  udp: 'udp'\n")
+        sb.append("  udp: '${if (udp) "udp" else "tcp"}'\n")
         if (c.user.isNotBlank()) {
             // hev mewajibkan username dan password keduanya jika salah satunya diisi.
             sb.append("  username: '${c.user.replace("'", "''")}'\n")
