@@ -2,16 +2,18 @@ package id.local.clone
 
 import android.app.AlertDialog
 import android.app.admin.DevicePolicyManager
-import android.content.ClipData
-import android.content.ComponentName
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.LauncherApps
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.net.VpnService
 import android.os.Bundle
 import android.os.UserHandle
 import android.os.UserManager
 import android.view.View
 import android.widget.Button
+import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -22,12 +24,28 @@ class MainActivity : ThemedActivity() {
     private lateinit var root: LinearLayout
     private lateinit var header: LinearLayout
     private lateinit var headerTitle: TextView
+    private lateinit var pageHome: View
+    private lateinit var pageProxy: View
+    private lateinit var bottomBar: LinearLayout
+    private lateinit var btnNavHome: Button
+    private lateinit var btnNavProxy: Button
     private lateinit var btnProvision: Button
     private lateinit var btnOpenClone: Button
     private lateinit var btnImport: Button
     private lateinit var btnDestroy: Button
-    private lateinit var status: TextView
     private lateinit var progress: ProgressBar
+    private lateinit var status: TextView
+    private lateinit var etHost: EditText
+    private lateinit var etPort: EditText
+    private lateinit var etUser: EditText
+    private lateinit var etPass: EditText
+    private lateinit var btnDns: Button
+    private lateinit var etCustomDns: EditText
+    private lateinit var btnVpn: Button
+    private lateinit var proxyStatus: TextView
+
+    private var onProxyPage = false
+    private var dnsIndex = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,12 +54,28 @@ class MainActivity : ThemedActivity() {
         root = findViewById(R.id.root)
         header = findViewById(R.id.header)
         headerTitle = findViewById(R.id.headerTitle)
+        pageHome = findViewById(R.id.pageHome)
+        pageProxy = findViewById(R.id.pageProxy)
+        bottomBar = findViewById(R.id.bottomBar)
+        btnNavHome = findViewById(R.id.btnNavHome)
+        btnNavProxy = findViewById(R.id.btnNavProxy)
         btnProvision = findViewById(R.id.btnProvision)
         btnOpenClone = findViewById(R.id.btnOpenClone)
         btnImport = findViewById(R.id.btnImport)
         btnDestroy = findViewById(R.id.btnDestroy)
-        status = findViewById(R.id.status)
         progress = findViewById(R.id.progress)
+        status = findViewById(R.id.status)
+        etHost = findViewById(R.id.etHost)
+        etPort = findViewById(R.id.etPort)
+        etUser = findViewById(R.id.etUser)
+        etPass = findViewById(R.id.etPass)
+        btnDns = findViewById(R.id.btnDns)
+        etCustomDns = findViewById(R.id.etCustomDns)
+        btnVpn = findViewById(R.id.btnVpn)
+        proxyStatus = findViewById(R.id.proxyStatus)
+
+        btnNavHome.setOnClickListener { showPage(proxy = false) }
+        btnNavProxy.setOnClickListener { showPage(proxy = true) }
 
         btnProvision.setOnClickListener {
             val work = WorkProfile.findWorkProfile(this)
@@ -68,18 +102,34 @@ class MainActivity : ThemedActivity() {
                 )
             try {
                 startActivityForResult(picker, REQ_PICK)
-            } catch (e: android.content.ActivityNotFoundException) {
+            } catch (e: ActivityNotFoundException) {
                 status.text = "Work profile tidak punya pengelola file untuk memilih file. " +
                     "Kirim file dari pengelola file profil pribadi lewat Switch to work profile."
             }
         }
         btnDestroy.setOnClickListener { confirmDestroy() }
+
+        val cfg = TunnelConfig.load(this)
+        etHost.setText(cfg.host)
+        etPort.setText(if (cfg.port > 0) cfg.port.toString() else "")
+        etUser.setText(cfg.user)
+        etPass.setText(cfg.pass)
+        etCustomDns.setText(cfg.customDns)
+        dnsIndex = cfg.dnsIndex
+        btnDns.text = dnsLabel()
+        btnDns.setOnClickListener {
+            dnsIndex = (dnsIndex + 1) % TunnelConfig.DNS_OPTIONS.size
+            btnDns.text = dnsLabel()
+        }
+        btnVpn.setOnClickListener { toggleVpn() }
+
         initTheme(findViewById<ImageButton>(R.id.themeToggle))
     }
 
     override fun onResume() {
         super.onResume()
         refresh()
+        refreshVpn()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -90,6 +140,9 @@ class MainActivity : ThemedActivity() {
                 val uri = data?.data
                 if (resultCode == RESULT_OK && uri != null) installFromUri(uri)
             }
+            REQ_VPN -> {
+                if (resultCode == RESULT_OK) startTunnel() else proxyStatus.text = "Izin VPN ditolak."
+            }
         }
     }
 
@@ -98,17 +151,84 @@ class MainActivity : ThemedActivity() {
         header.setBackgroundColor(p.bar)
         headerTitle.setTextColor(p.text)
         status.setTextColor(p.muted)
-        for (b in listOf(btnProvision, btnOpenClone, btnImport)) {
+        proxyStatus.setTextColor(p.muted)
+        for (b in listOf(btnProvision, btnOpenClone, btnImport, btnDns, btnVpn)) {
             b.background = pill(p.primary)
             b.setTextColor(p.onPrimary)
         }
         btnDestroy.background = pill(DESTROY_RED)
         btnDestroy.setTextColor(0xFFFFFFFF.toInt())
+
+        for (field in listOf(etHost, etPort, etUser, etPass, etCustomDns)) {
+            field.background = pill(p.card)
+            field.setTextColor(p.text)
+            field.setHintTextColor(p.muted)
+        }
+
+        bottomBar.setBackgroundColor(p.bar)
+        styleNav(btnNavHome, selected = !onProxyPage, p)
+        styleNav(btnNavProxy, selected = onProxyPage, p)
+    }
+
+    private fun styleNav(btn: Button, selected: Boolean, p: Palette) {
+        btn.background = pill(if (selected) p.primary else p.toggleBg)
+        btn.setTextColor(if (selected) p.onPrimary else p.text)
     }
 
     private fun pill(color: Int) = GradientDrawable().apply {
         cornerRadius = dp(24f)
         setColor(color)
+    }
+
+    private fun showPage(proxy: Boolean) {
+        onProxyPage = proxy
+        pageHome.visibility = if (proxy) View.GONE else View.VISIBLE
+        pageProxy.visibility = if (proxy) View.VISIBLE else View.GONE
+        applyPalette(shown)
+        if (proxy) refreshVpn()
+    }
+
+    private fun dnsLabel(): String = "DNS: " + TunnelConfig.DNS_OPTIONS[dnsIndex]
+
+    /** Menyimpan isi form, memeriksa izin VPN, lalu menyalakan layanan. */
+    private fun toggleVpn() {
+        if (TunnelVpnService.isActive()) {
+            startService(Intent(this, TunnelVpnService::class.java).setAction(TunnelVpnService.ACTION_STOP))
+            proxyStatus.postDelayed({ refreshVpn() }, 500)
+            return
+        }
+        val cfg = readForm()
+        TunnelConfig.save(this, cfg)
+        TunnelConfig.validate(cfg)?.let {
+            proxyStatus.text = it
+            return
+        }
+        val consent = VpnService.prepare(this)
+        if (consent != null) {
+            startActivityForResult(consent, REQ_VPN)
+        } else {
+            startTunnel()
+        }
+    }
+
+    private fun readForm(): TunnelConfig.Config = TunnelConfig.Config(
+        host = etHost.text.toString(),
+        port = etPort.text.toString().toIntOrNull() ?: 0,
+        user = etUser.text.toString(),
+        pass = etPass.text.toString(),
+        dnsIndex = dnsIndex,
+        customDns = etCustomDns.text.toString()
+    )
+
+    private fun startTunnel() {
+        startService(Intent(this, TunnelVpnService::class.java).setAction(TunnelVpnService.ACTION_START))
+        proxyStatus.text = "Menghubungkan..."
+        proxyStatus.postDelayed({ refreshVpn() }, 800)
+    }
+
+    private fun refreshVpn() {
+        btnVpn.text = if (TunnelVpnService.isActive()) "Putuskan VPN" else "Hubungkan VPN"
+        if (onProxyPage) proxyStatus.text = "Status: ${TunnelVpnService.state}"
     }
 
     /** Tampilan berbeda untuk profil pribadi dan untuk salinan di work profile. */
@@ -119,9 +239,15 @@ class MainActivity : ThemedActivity() {
             btnOpenClone.visibility = View.GONE
             btnImport.visibility = View.VISIBLE
             btnDestroy.visibility = View.VISIBLE
+            bottomBar.visibility = View.VISIBLE
             status.text = "Ini salinan Local Clone di dalam work profile."
+            showPage(proxy = onProxyPage)
             return
         }
+        bottomBar.visibility = View.GONE
+        pageProxy.visibility = View.GONE
+        pageHome.visibility = View.VISIBLE
+        onProxyPage = false
         btnImport.visibility = View.GONE
         btnDestroy.visibility = View.GONE
         btnProvision.visibility = View.VISIBLE
@@ -136,7 +262,7 @@ class MainActivity : ThemedActivity() {
     }
 
     /** Memasang APK/XAPK/APKS di thread terpisah dengan indikator proses. */
-    private fun installFromUri(uri: android.net.Uri) {
+    private fun installFromUri(uri: Uri) {
         busy(true, "Memproses file...")
         Thread {
             val msg = try {
@@ -173,15 +299,13 @@ class MainActivity : ThemedActivity() {
         busy(true, "Menghapus work profile...")
         btnDestroy.isEnabled = false
         try {
-            val dpm = getSystemService(DevicePolicyManager::class.java)
-            dpm.wipeData(0)
+            getSystemService(DevicePolicyManager::class.java).wipeData(0)
         } catch (e: Exception) {
             btnDestroy.isEnabled = true
             busy(false, "Gagal menghapus work profile: ${e.message}")
         }
     }
 
-    /** Keadaan work profile dilihat dari profil pribadi. */
     private fun diagnose(work: UserHandle): String {
         val um = getSystemService(USER_SERVICE) as UserManager
         val inside = getSystemService(LauncherApps::class.java)
@@ -193,7 +317,6 @@ class MainActivity : ThemedActivity() {
             "Local Clone terlihat di dalamnya: ${yn(inside)}"
     }
 
-    /** Membuka salinan di work profile tanpa bergantung pada launcher HP. */
     private fun openInWorkProfile(work: UserHandle) {
         val launcher = getSystemService(LauncherApps::class.java)
         val target = launcher.getActivityList(packageName, work).firstOrNull()
@@ -213,6 +336,7 @@ class MainActivity : ThemedActivity() {
     companion object {
         private const val REQ_PROVISION = 1
         private const val REQ_PICK = 3
+        private const val REQ_VPN = 4
         private const val DESTROY_RED = 0xFFD32F2F.toInt()
     }
 }
