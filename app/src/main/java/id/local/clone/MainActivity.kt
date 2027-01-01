@@ -42,6 +42,8 @@ class MainActivity : ThemedActivity() {
     private lateinit var btnDns: Button
     private lateinit var etCustomDns: EditText
     private lateinit var btnVpn: Button
+    private lateinit var btnImportProxy: Button
+    private lateinit var btnPickProxy: Button
     private lateinit var proxyStatus: TextView
 
     private var onProxyPage = false
@@ -72,6 +74,8 @@ class MainActivity : ThemedActivity() {
         btnDns = findViewById(R.id.btnDns)
         etCustomDns = findViewById(R.id.etCustomDns)
         btnVpn = findViewById(R.id.btnVpn)
+        btnImportProxy = findViewById(R.id.btnImportProxy)
+        btnPickProxy = findViewById(R.id.btnPickProxy)
         proxyStatus = findViewById(R.id.proxyStatus)
 
         btnNavHome.setOnClickListener { showPage(proxy = false) }
@@ -123,6 +127,30 @@ class MainActivity : ThemedActivity() {
         }
         btnVpn.setOnClickListener { toggleVpn() }
 
+        btnImportProxy.setOnClickListener {
+            startActivityForResult(
+                Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*")
+                    .putExtra(
+                        Intent.EXTRA_MIME_TYPES,
+                        arrayOf("application/json", "text/plain", "application/octet-stream")
+                    ),
+                REQ_PROXY_IMPORT
+            )
+        }
+        btnPickProxy.setOnClickListener {
+            val list = ProxyProfiles.load(this)
+            if (list.isEmpty()) {
+                proxyStatus.text = "Belum ada proxy. Impor daftar proxy dulu."
+                return@setOnClickListener
+            }
+            val next = (ProxyProfiles.selected(this) + 1) % list.size
+            ProxyProfiles.setSelected(this, next)
+            applyProfile(list[next])
+        }
+        ProxyProfiles.load(this).getOrNull(ProxyProfiles.selected(this))?.let { btnPickProxy.text = "Proxy: ${it.name}" }
+
         initTheme(findViewById<ImageButton>(R.id.themeToggle))
     }
 
@@ -140,6 +168,10 @@ class MainActivity : ThemedActivity() {
                 val uri = data?.data
                 if (resultCode == RESULT_OK && uri != null) installFromUri(uri)
             }
+            REQ_PROXY_IMPORT -> {
+                val uri = data?.data
+                if (resultCode == RESULT_OK && uri != null) importProxies(uri)
+            }
             REQ_VPN -> {
                 if (resultCode == RESULT_OK) startTunnel() else proxyStatus.text = "Izin VPN ditolak."
             }
@@ -152,7 +184,7 @@ class MainActivity : ThemedActivity() {
         headerTitle.setTextColor(p.text)
         status.setTextColor(p.muted)
         proxyStatus.setTextColor(p.muted)
-        for (b in listOf(btnProvision, btnOpenClone, btnImport, btnDns, btnVpn)) {
+        for (b in listOf(btnProvision, btnOpenClone, btnImport, btnDns, btnVpn, btnImportProxy, btnPickProxy)) {
             b.background = pill(p.primary)
             b.setTextColor(p.onPrimary)
         }
@@ -186,6 +218,39 @@ class MainActivity : ThemedActivity() {
         pageProxy.visibility = if (proxy) View.VISIBLE else View.GONE
         applyPalette(shown)
         if (proxy) refreshVpn()
+    }
+
+    /** Membaca file export Super Proxy, menyimpan daftarnya, lalu memilih proxy pertama. */
+    private fun importProxies(uri: Uri) {
+        try {
+            val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                ?: throw IllegalStateException("File tidak bisa dibaca")
+            val list = ProxyProfiles.parse(text)
+            ProxyProfiles.save(this, list)
+            ProxyProfiles.setSelected(this, 0)
+            applyProfile(list[0])
+            val socks = list.count { it.protocol.equals("SOCKS5", ignoreCase = true) }
+            proxyStatus.text = "${list.size} proxy diimpor ($socks SOCKS5). Tekan \"Pilih proxy\" untuk ganti."
+        } catch (e: Exception) {
+            proxyStatus.text = "Gagal impor: ${e.message}"
+        }
+    }
+
+    /** Mengisi form dengan data proxy yang dipilih. */
+    private fun applyProfile(p: Profile) {
+        etHost.setText(p.cfg.host)
+        etPort.setText(if (p.cfg.port > 0) p.cfg.port.toString() else "")
+        etUser.setText(p.cfg.user)
+        etPass.setText(p.cfg.pass)
+        dnsIndex = p.cfg.dnsIndex
+        btnDns.text = dnsLabel()
+        etCustomDns.setText(p.cfg.customDns)
+        btnPickProxy.text = "Proxy: ${p.name}"
+        proxyStatus.text = if (p.protocol.equals("SOCKS5", ignoreCase = true)) {
+            "Dipilih: ${p.name} (SOCKS5)"
+        } else {
+            "Dipilih: ${p.name} (${p.protocol}). VPN hanya mendukung SOCKS5, pilih proxy SOCKS5."
+        }
     }
 
     private fun dnsLabel(): String = "DNS: " + TunnelConfig.DNS_OPTIONS[dnsIndex]
@@ -337,6 +402,7 @@ class MainActivity : ThemedActivity() {
         private const val REQ_PROVISION = 1
         private const val REQ_PICK = 3
         private const val REQ_VPN = 4
+        private const val REQ_PROXY_IMPORT = 5
         private const val DESTROY_RED = 0xFFD32F2F.toInt()
     }
 }

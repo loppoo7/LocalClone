@@ -26,12 +26,18 @@ android {
         versionName = "1.0"
 
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            // Hanya arm64-v8a untuk mengecilkan APK. HP 32-bit lama tidak didukung.
+            abiFilters += listOf("arm64-v8a")
         }
         externalNativeBuild {
             ndkBuild {
                 // -DANDROID wajib agar JNI hev-jni.c ikut terkompilasi.
-                arguments += listOf("APP_PLATFORM=android-28", "APP_CFLAGS=-DANDROID")
+                // -Os dan gc-sections membuang kode yang tidak dipakai agar .so lebih kecil.
+                arguments += listOf(
+                    "APP_PLATFORM=android-28",
+                    "APP_CFLAGS=-DANDROID -Os -ffunction-sections -fdata-sections",
+                    "APP_LDFLAGS=-Wl,--gc-sections"
+                )
             }
         }
     }

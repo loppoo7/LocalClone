@@ -121,6 +121,22 @@
                     android:textSize="18sp"
                     android:textStyle="bold" />
 
+                <Button
+                    android:id="@+id/btnImportProxy"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="12dp"
+                    android:textAllCaps="false"
+                    android:text="Impor daftar proxy" />
+
+                <Button
+                    android:id="@+id/btnPickProxy"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="8dp"
+                    android:textAllCaps="false"
+                    android:text="Pilih proxy" />
+
                 <EditText
                     android:id="@+id/etHost"
                     android:layout_width="match_parent"
