@@ -5,7 +5,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.Build
 import android.os.UserManager
 import android.util.Log
 import android.widget.Toast
@@ -48,32 +47,22 @@ object ProfileSetup {
     }
 
     /**
-     * Membaca pembatasan instalasi yang aktif dan mencoba melepasnya.
-     * clearUserRestriction hanya tersedia di Android 11 ke atas.
+     * Melepas pembatasan instalasi yang dipasang pada work profile, lalu membaca ulang
+     * hasilnya. clearUserRestriction tersedia sejak Android 5 (API 21) untuk profile owner.
      */
     private fun relaxInstallRestrictions(context: Context, dpm: DevicePolicyManager, admin: ComponentName): String {
-        val um = context.getSystemService(UserManager::class.java)
-        val bundle = um.userRestrictions
         val keys = listOf(UserManager.DISALLOW_INSTALL_APPS, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
-        val active = keys.filter { bundle.getBoolean(it) }
-        val activeText = if (active.isEmpty()) "tidak ada" else active.joinToString()
-
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            return "Pembatasan aktif: $activeText. Pelonggaran butuh Android 11 ke atas."
-        }
-        val cleared = mutableListOf<String>()
-        val failed = mutableListOf<String>()
-        for (key in active) {
+        for (key in keys) {
             try {
                 dpm.clearUserRestriction(admin, key)
-                cleared.add(key)
             } catch (e: SecurityException) {
-                failed.add(key)
+                Log.e(TAG, "Tidak bisa melepas $key: ${e.message}")
             }
         }
-        val clearedText = if (cleared.isEmpty()) "tidak ada" else cleared.joinToString()
-        val failedText = if (failed.isEmpty()) "tidak ada" else failed.joinToString()
-        return "Pembatasan aktif: $activeText. Dilonggarkan: $clearedText. Gagal: $failedText."
+        val bundle = context.getSystemService(UserManager::class.java).userRestrictions
+        val stillActive = keys.filter { bundle.getBoolean(it) }
+        return if (stillActive.isEmpty()) "Pemasangan diizinkan."
+        else "Masih diblokir: ${stillActive.joinToString()}."
     }
 
     /** Dipanggil dari receiver atau activity provisioning, dengan pesan singkat. */

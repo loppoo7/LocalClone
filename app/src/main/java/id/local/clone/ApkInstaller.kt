@@ -24,6 +24,8 @@ object ApkInstaller {
     private const val BUFFER = 1 shl 20 // 1 MB, mengurangi jumlah panggilan baca/tulis
 
     fun install(context: Context, uri: Uri): String {
+        // Di work profile, pastikan blokir pemasangan sudah dilepas sebelum membuat sesi.
+        if (ProfileSetup.isProfileOwner(context)) ProfileSetup.ensure(context)
         val name = displayName(context, uri).lowercase()
         val installer = context.packageManager.packageInstaller
         val sessionId = installer.createSession(
@@ -66,7 +68,7 @@ object ApkInstaller {
                 session.commit(pi.intentSender)
             }
             val obbNote = if (skippedObb) " OBB dilewati, perlu dipindah manual." else ""
-            return "Dialog instalasi dibuka ($count APK).$obbNote"
+            return "$count APK dikirim ke sistem. Menunggu konfirmasi.$obbNote"
         } catch (e: Exception) {
             installer.abandonSession(sessionId)
             throw e
