@@ -51,7 +51,12 @@ object ProfileSetup {
      * hasilnya. clearUserRestriction tersedia sejak Android 5 (API 21) untuk profile owner.
      */
     private fun relaxInstallRestrictions(context: Context, dpm: DevicePolicyManager, admin: ComponentName): String {
-        val keys = listOf(UserManager.DISALLOW_INSTALL_APPS, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
+        // ENSURE_VERIFY_APPS memaksa Play Protect memeriksa setiap APK. Bisa jadi sumber "verification failed".
+        val keys = listOf(
+            UserManager.DISALLOW_INSTALL_APPS,
+            UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES,
+            UserManager.ENSURE_VERIFY_APPS
+        )
         for (key in keys) {
             try {
                 dpm.clearUserRestriction(admin, key)
@@ -61,8 +66,8 @@ object ProfileSetup {
         }
         val bundle = context.getSystemService(UserManager::class.java).userRestrictions
         val stillActive = keys.filter { bundle.getBoolean(it) }
-        return if (stillActive.isEmpty()) "Pemasangan diizinkan."
-        else "Masih diblokir: ${stillActive.joinToString()}."
+        return if (stillActive.isEmpty()) "Tidak ada pembatasan instalasi aktif."
+        else "Pembatasan yang masih aktif: ${stillActive.joinToString()}."
     }
 
     /** Dipanggil dari receiver atau activity provisioning, dengan pesan singkat. */
